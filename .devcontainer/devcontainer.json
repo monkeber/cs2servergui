@@ -14,7 +14,8 @@
   ],
   // Allow MESA to discover host GPU.
   "runArgs": [
-    "--device=/dev/dri:/dev/dri"
+    "--device=/dev/dri:/dev/dri",
+    "--cap-add=SYS_PTRACE"
   ],
   "containerEnv": {
     "XDG_RUNTIME_DIR": "/home/ubuntu/.xdg-runtime",

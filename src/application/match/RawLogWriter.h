@@ -1,5 +1,7 @@
 #pragma once
 
+#include "LogSink.h"
+
 #include <chrono>
 #include <filesystem>
 #include <fstream>
@@ -10,7 +12,7 @@
 //!
 //! A session continues in the newest log if that was written shortly before, so that a quick server
 //! or app restart does not cut the log. The file is picked when the first chunk arrives.
-class RawLogWriter
+class RawLogWriter : public LogSink
 {
 public:
 	static constexpr std::chrono::minutes kReuseWindow{ 10 };
@@ -22,10 +24,10 @@ public:
 	const std::filesystem::path& FilePath() const;
 
 	//! Closes the current file, the next chunk picks the file again.
-	void EndSession();
+	void EndSession() override;
 
 	//! Throws if the file cannot be opened or written.
-	void WriteChunk(std::string_view chunk);
+	void WriteChunk(std::string_view chunk) override;
 
 private:
 	void OpenFile();

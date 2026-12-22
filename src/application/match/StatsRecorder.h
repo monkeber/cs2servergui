@@ -1,17 +1,16 @@
 #pragma once
 
+#include "LogSinks.h"
 #include "LogSource.h"
-#include "RawLogWriter.h"
 
 #include <QObject>
 
 #include <memory>
 #include <string>
 
-//! Composition root of match log recording. Writes the log of the game server to `matches/` next
-//! to the executable, one file per server session, byte for byte as it is
-//! received. Moves received logs to
-//! the main thread and keeps failures away from the rest of the app.
+//! Composition root of match log recording. Passes the log of the game server to the log sinks,
+//! one of which writes it to `matches/` next to the executable. Moves received logs to the main
+//! thread and keeps failures away from the rest of the app.
 class MatchStatsRecorder : public QObject
 {
 public:
@@ -23,12 +22,7 @@ public:
 	void ResetSession();
 
 private:
-	void HandleLog(const std::string& chunk);
-
-private:
-	std::unique_ptr<RawLogWriter> m_rawLog;
-	//! Whether the current streak of failures is already in the app log.
-	bool m_hasReportedFailure{ false };
+	LogSinks m_sinks;
 	//! Declared last so it stops before the components it feeds are destroyed.
 	std::unique_ptr<MatchLogSource> m_source;
 };

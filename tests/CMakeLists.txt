@@ -7,6 +7,7 @@ qt_add_executable(${PROJECT_NAME}
 	MapHistoryDatabaseTest.cpp
 	GuardTest.cpp
 	HttpMatchLogReceiverTest.cpp
+	LogSinksTest.cpp
 	RawLogWriterTest.cpp
 	RoundStatsExtractorTest.cpp
 )

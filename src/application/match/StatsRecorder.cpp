@@ -1,7 +1,7 @@
 #include "StatsRecorder.h"
 
-#include "Guard.h"
 #include "HttpLogReceiver.h"
+#include "RawLogWriter.h"
 
 #include <QCoreApplication>
 #include <QtLogging>
@@ -19,7 +19,8 @@ MatchStatsRecorder::MatchStatsRecorder(QObject* parent)
 	try
 	{
 		const auto appDirectory{ QCoreApplication::applicationDirPath().toStdWString() };
-		m_rawLog = std::make_unique<RawLogWriter>(std::filesystem::path{ appDirectory } / "matches");
+		m_sinks.Add(
+			std::make_unique<RawLogWriter>(std::filesystem::path{ appDirectory } / "matches"));
 	}
 	catch (const std::exception& e)
 	{
@@ -39,7 +40,7 @@ MatchStatsRecorder::MatchStatsRecorder(QObject* parent)
 			QMetaObject::invokeMethod(
 				this,
 				[this, chunk = std::move(chunk)] {
-					HandleLog(chunk);
+					m_sinks.WriteChunk(chunk);
 				},
 				Qt::QueuedConnection);
 		});
@@ -67,27 +68,5 @@ std::string MatchStatsRecorder::ServerStartParams() const
 
 void MatchStatsRecorder::ResetSession()
 {
-	RunGuarded("session reset", m_hasReportedFailure, [this] {
-		if (m_rawLog)
-		{
-			m_rawLog->EndSession();
-		}
-	});
-}
-
-void MatchStatsRecorder::HandleLog(const std::string& chunk)
-{
-	RunGuarded("log handling", m_hasReportedFailure, [&] {
-		if (!m_rawLog)
-		{
-			return;
-		}
-
-		const auto previousPath{ m_rawLog->FilePath() };
-		m_rawLog->WriteChunk(chunk);
-		if (m_rawLog->FilePath() != previousPath)
-		{
-			qInfo("Match logs are written to %s", m_rawLog->FilePath().string().c_str());
-		}
-	});
+	m_sinks.EndSession();
 }

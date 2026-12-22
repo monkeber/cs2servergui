@@ -1,5 +1,7 @@
 #include "RawLogWriter.h"
 
+#include <QtLogging>
+
 #include <format>
 #include <stdexcept>
 
@@ -46,7 +48,11 @@ void RawLogWriter::OpenFile()
 	{
 		throw std::runtime_error{ std::format("Cannot open {}", filePath.string()) };
 	}
-	m_filePath = std::move(filePath);
+	if (filePath != m_filePath)
+	{
+		m_filePath = std::move(filePath);
+		qInfo("Match logs are written to %s", m_filePath.string().c_str());
+	}
 }
 
 //! The most recently written log, if it was written within the reuse window, empty otherwise.

@@ -3,8 +3,6 @@ set(${PROJECT_NAME}_APP_MATCH_SRC
 	${CMAKE_CURRENT_SOURCE_DIR}/HttpLogReceiver.cpp
 	${CMAKE_CURRENT_SOURCE_DIR}/HttpLogReceiver.h
 	${CMAKE_CURRENT_SOURCE_DIR}/LogSource.h
-	${CMAKE_CURRENT_SOURCE_DIR}/MatchLogSplitter.cpp
-	${CMAKE_CURRENT_SOURCE_DIR}/MatchLogSplitter.h
 	${CMAKE_CURRENT_SOURCE_DIR}/RawLogWriter.cpp
 	${CMAKE_CURRENT_SOURCE_DIR}/RawLogWriter.h
 	${CMAKE_CURRENT_SOURCE_DIR}/RoundStatsExtractor.cpp

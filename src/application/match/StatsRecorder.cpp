@@ -20,7 +20,6 @@ MatchStatsRecorder::MatchStatsRecorder(QObject* parent)
 	{
 		const auto appDirectory{ QCoreApplication::applicationDirPath().toStdWString() };
 		m_rawLog = std::make_unique<RawLogWriter>(std::filesystem::path{ appDirectory } / "matches");
-		qInfo("Match logs are written to %s", m_rawLog->FilePath().string().c_str());
 	}
 	catch (const std::exception& e)
 	{
@@ -69,51 +68,26 @@ std::string MatchStatsRecorder::ServerStartParams() const
 void MatchStatsRecorder::ResetSession()
 {
 	RunGuarded("session reset", m_hasReportedFailure, [this] {
-		// Nothing more is expected of the previous session, so a held back block is complete as it
-		// is.
-		WritePieces(m_splitter.Flush());
-		m_splitter.Reset();
+		if (m_rawLog)
+		{
+			m_rawLog->EndSession();
+		}
 	});
 }
 
 void MatchStatsRecorder::HandleLog(const std::string& chunk)
 {
 	RunGuarded("log handling", m_hasReportedFailure, [&] {
-		WritePieces(m_splitter.Split(chunk));
+		if (!m_rawLog)
+		{
+			return;
+		}
+
+		const auto previousPath{ m_rawLog->FilePath() };
+		m_rawLog->WriteChunk(chunk);
+		if (m_rawLog->FilePath() != previousPath)
+		{
+			qInfo("Match logs are written to %s", m_rawLog->FilePath().string().c_str());
+		}
 	});
-}
-
-void MatchStatsRecorder::WritePieces(const std::vector<MatchLogSplitter::Piece>& pieces)
-{
-	if (!m_rawLog)
-	{
-		return;
-	}
-
-	// One piece that cannot be handled must not lose the pieces after it.
-	for (const auto& piece : pieces)
-	{
-		RunGuarded("writing a log piece", m_hasReportedFailure, [&] {
-			if (piece.m_startsNewMatch)
-			{
-				StartNewMatchFile();
-			}
-
-			m_rawLog->WriteChunk(piece.m_text);
-		});
-	}
-}
-
-void MatchStatsRecorder::StartNewMatchFile()
-{
-	try
-	{
-		m_rawLog->StartNewFile();
-		qInfo("Match logs are written to %s", m_rawLog->FilePath().string().c_str());
-	}
-	catch (const std::exception& e)
-	{
-		// The log of this match is lost, the rest of the app is not affected.
-		qWarning("Cannot start a log file for the new match: %s", e.what());
-	}
 }

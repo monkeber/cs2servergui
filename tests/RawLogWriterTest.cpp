@@ -5,62 +5,112 @@
 #include <fstream>
 #include <sstream>
 
-TEST(RawLogWriterTest, KeepsChunksByteExact)
+namespace
 {
-	const auto directory{ std::filesystem::temp_directory_path() / "cs2servergui_raw_log_test" };
-	std::filesystem::remove_all(directory);
 
-	std::filesystem::path filePath;
+class RawLogWriterTest : public testing::Test
+{
+protected:
+	void SetUp() override
 	{
-		RawLogWriter writer{ directory };
-		filePath = writer.FilePath();
-		// A chunk can end in the middle of a line, the next one continues it.
-		writer.WriteChunk("line 1\nline 2");
-		writer.WriteChunk(" continued\nline 3\n");
+		std::filesystem::remove_all(m_directory);
 	}
 
-	std::stringstream content;
+	void TearDown() override
 	{
-		// Must be closed before the cleanup below, Windows cannot delete files that are still open.
+		std::filesystem::remove_all(m_directory);
+	}
+
+	// The stream is closed on return, Windows cannot delete files that are still open.
+	static std::string Content(const std::filesystem::path& filePath)
+	{
 		std::ifstream file{ filePath, std::ios::binary };
+		std::stringstream content;
 		content << file.rdbuf();
+		return content.str();
 	}
 
-	// Clean up before asserting, so a failed assertion doesn't leave the directory behind.
-	std::filesystem::remove_all(directory);
+	static void Age(const std::filesystem::path& filePath, std::chrono::minutes age)
+	{
+		std::filesystem::last_write_time(
+			filePath, std::filesystem::file_time_type::clock::now() - age);
+	}
 
-	ASSERT_EQ(content.str(), "line 1\nline 2 continued\nline 3\n");
+	std::size_t FileCount() const
+	{
+		return static_cast<std::size_t>(
+			std::distance(std::filesystem::directory_iterator{ m_directory },
+				std::filesystem::directory_iterator{}));
+	}
+
+	const std::filesystem::path m_directory{ std::filesystem::temp_directory_path()
+		/ "cs2servergui_raw_log_test" };
+};
+
+}	 // namespace
+
+TEST_F(RawLogWriterTest, KeepsChunksByteExact)
+{
+	RawLogWriter writer{ m_directory };
+	// A chunk can end in the middle of a line, the next one continues it.
+	writer.WriteChunk("line 1\nline 2");
+	writer.WriteChunk(" continued\nline 3\n");
+	writer.EndSession();
+
+	EXPECT_EQ(Content(writer.FilePath()), "line 1\nline 2 continued\nline 3\n");
 }
 
-TEST(RawLogWriterTest, StartNewFileSwitchesFilesOnlyWhenCurrentOneHasContent)
+TEST_F(RawLogWriterTest, CreatesNoFileWithoutLog)
 {
-	const auto directory{ std::filesystem::temp_directory_path() / "cs2servergui_raw_log_test_new" };
-	std::filesystem::remove_all(directory);
+	RawLogWriter writer{ m_directory };
+	writer.EndSession();
 
-	std::filesystem::path first;
-	std::filesystem::path second;
-	std::filesystem::path third;
+	EXPECT_TRUE(writer.FilePath().empty());
+	EXPECT_EQ(FileCount(), 0);
+}
+
+TEST_F(RawLogWriterTest, NextSessionReusesRecentlyWrittenLog)
+{
 	{
-		RawLogWriter writer{ directory };
-		first = writer.FilePath();
-		writer.StartNewFile();
-		const bool keptEmptyFile{ writer.FilePath() == first };
-
-		writer.WriteChunk("match 1\n");
-		writer.StartNewFile();
-		second = writer.FilePath();
-		writer.WriteChunk("match 2\n");
-		writer.StartNewFile();
-		third = writer.FilePath();
-
-		EXPECT_TRUE(keptEmptyFile);
+		RawLogWriter writer{ m_directory };
+		writer.WriteChunk("session 1\n");
 	}
 
-	const auto distinct{ first != second && second != third && first != third };
-	const auto count{ std::distance(std::filesystem::directory_iterator{ directory },
-		std::filesystem::directory_iterator{}) };
-	std::filesystem::remove_all(directory);
+	// Like after an app restart.
+	RawLogWriter writer{ m_directory };
+	writer.WriteChunk("session 2\n");
+	writer.EndSession();
 
-	EXPECT_TRUE(distinct);
-	EXPECT_EQ(count, 3);
+	EXPECT_EQ(FileCount(), 1);
+	EXPECT_EQ(Content(writer.FilePath()), "session 1\nsession 2\n");
+}
+
+TEST_F(RawLogWriterTest, NextSessionStartsNewFileAfterReuseWindow)
+{
+	RawLogWriter writer{ m_directory };
+	writer.WriteChunk("session 1\n");
+	const auto first{ writer.FilePath() };
+	writer.EndSession();
+	Age(first, RawLogWriter::kReuseWindow + std::chrono::minutes{ 1 });
+
+	writer.WriteChunk("session 2\n");
+	writer.EndSession();
+
+	EXPECT_NE(writer.FilePath(), first);
+	EXPECT_EQ(Content(first), "session 1\n");
+	EXPECT_EQ(Content(writer.FilePath()), "session 2\n");
+}
+
+TEST_F(RawLogWriterTest, QuietServerDoesNotCutRunningSession)
+{
+	RawLogWriter writer{ m_directory };
+	writer.WriteChunk("before\n");
+	const auto first{ writer.FilePath() };
+	Age(first, RawLogWriter::kReuseWindow + std::chrono::minutes{ 1 });
+
+	writer.WriteChunk("after\n");
+	writer.EndSession();
+
+	EXPECT_EQ(writer.FilePath(), first);
+	EXPECT_EQ(Content(first), "before\nafter\n");
 }

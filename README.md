@@ -107,7 +107,7 @@ cmake --build --preset release
 
 ## Match logs
 
-When the game server is started from the app, it also sends its log to the app (with `mp_logdetail 3` so damage is logged too). The app writes one file per match to `matches/` next to the executable, roughly 250-500 KB per match. Each file is a byte-exact copy of what the game server sent, nothing is added. The round statistics are in the game's own `round_stats` blocks (`JSON_BEGIN`, one line per player, `JSON_END`), logged when a round starts, so the last round of a match has none.
+When the game server is started from the app, it also sends its log to the app (with `mp_logdetail 3` so damage is logged too). The app writes one file per server session to `matches/` next to the executable, roughly 250-650 KB per match. If the newest log was written less than 10 minutes ago, a new session continues in it, so a quick restart does not split the log. Each file is a byte-exact copy of what the game server sent, nothing is added. The round statistics are in the game's own `round_stats` blocks (`JSON_BEGIN`, one line per player, `JSON_END`), logged when a round starts, so the last round of a match has none.
 
 The app only logs what the game server sends, so the server needs to be started with the Start button. If you start it yourself, add `+log on +logaddress_add_http http://127.0.0.1:27500/log +mp_logdetail 3` to its parameters.
 

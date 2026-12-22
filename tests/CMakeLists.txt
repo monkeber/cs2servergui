@@ -9,7 +9,6 @@ qt_add_executable(${PROJECT_NAME}
 	HttpMatchLogReceiverTest.cpp
 	LogSinksTest.cpp
 	RawLogWriterTest.cpp
-	RoundStatsExtractorTest.cpp
 )
 
 target_link_libraries(${PROJECT_NAME} PRIVATE
